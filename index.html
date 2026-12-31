@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2027 — Yıldızların Dileği</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (Sentezlenmiş zarif yıldız ve tan sesi efektleri için) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- Türkçe karakter destekli zarif yazı tipleri -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+
+    <style>
+        /* Temel sıfırlama ve dikey ekran odaklı koyu tema */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #010308;
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+
+        /* Geniş ekranlarda dikey telefon oranını koruyan, mobilde tam ekran çerçeve */
+        #app-shell {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            margin: 0 auto;
+            overflow: hidden;
+            background: #02040a;
+        }
+
+        @media (min-width: 640px) and (min-aspect-ratio: 3/4) {
+            body {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: radial-gradient(circle at center, #080d1a 0%, #010206 100%);
+            }
+            #app-shell {
+                width: min(100vw, calc(100vh * 9 / 16));
+                height: 100vh;
+                max-width: 520px;
+                box-shadow: 0 0 80px rgba(0, 0, 0, 0.9), 0 0 1px rgba(255, 255, 255, 0.08);
+            }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .font-serif-poetic {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+
+        /* Dilek metni yumuşak görünme ve silinme animasyonu */
+        @keyframes wishFade {
+            0% {
+                opacity: 0;
+                transform: translateY(14px) scale(0.96);
+                letter-spacing: 0.04em;
+                filter: blur(4px);
+            }
+            20% {
+                opacity: 1;
+                transform: translateY(0px) scale(1);
+                letter-spacing: 0.08em;
+                filter: blur(0px);
+            }
+            78% {
+                opacity: 0.95;
+                transform: translateY(-6px) scale(1.01);
+                letter-spacing: 0.1em;
+                filter: blur(0px);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-18px) scale(1.03);
+                letter-spacing: 0.14em;
+                filter: blur(3px);
+            }
+        }
+
+        .wish-animate {
+            animation: wishFade 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Başlangıç ipucu nefes alma animasyonu */
+        @keyframes gentlePulse {
+            0%, 100% { opacity: 0.35; }
+            50% { opacity: 0.78; }
+        }
+
+        .hint-pulse {
+            animation: gentlePulse 3.6s ease-in-out infinite;
+        }
+
+        /* Yumuşak cam buton */
+        .glass-pill {
+            background: rgba(12, 18, 34, 0.38);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transition: all 0.35s ease;
+        }
+
+        .glass-pill:hover, .glass-pill:active {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.28);
+            transform: scale(1.03);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-shell">
+        <!-- Ana gökyüzü, dağlar ve göl yansıması kanvası -->
+        <canvas id="sceneCanvas" aria-label="Karanlık gece gökyüzü, yıldızlar ve göl yansıması"></canvas>
+
+        <!-- Üst minimal kontrol çubuğu -->
+        <header class="pointer-events-none absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-5 pt-5 sm:px-6 sm:pt-6">
+            <!-- Yıldız sayacı -->
+            <div id="counterBadge" class="glass-pill pointer-events-auto flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs tracking-widest text-slate-200/80 transition-opacity duration-1000">
+                <svg class="h-3.5 w-3.5 text-amber-200/90" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2L14.3 9.2L21.5 12L14.3 14.8L12 22L9.7 14.8L2.5 12L9.7 9.2L12 2Z" />
+                </svg>
+                <span id="starCountText" class="tabular-nums">0 / 15</span>
+            </div>
+
+            <!-- Ses açma / kapatma düğmesi -->
+            <button id="soundToggle" type="button" aria-label="Sesi aç veya kapat"
+                class="glass-pill pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full text-slate-200/80 focus:outline-none">
+                <!-- Ses açık ikonu -->
+                <svg id="iconSoundOn" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <!-- Ses kapalı ikonu -->
+                <svg id="iconSoundOff" class="hidden h-4 w-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Dilek mesajı katmanı (karanlıkta belirip silinir) -->
+        <div id="wishLayer" class="pointer-events-none absolute inset-x-0 top-[26%] z-10 flex flex-col items-center justify-center px-7 text-center">
+            <!-- Dinamik dilek metni buraya eklenir -->
+        </div>
+
+        <!-- İlk dokunuş ipucu -->
+        <div id="introHint" class="pointer-events-none absolute inset-x-0 bottom-[14%] z-10 flex flex-col items-center px-6 text-center transition-opacity duration-1000">
+            <p class="hint-pulse font-serif-poetic text-lg sm:text-xl italic tracking-wider text-slate-200/80 drop-shadow">
+                Kayan yıldızları bekle ve yakala...
+            </p>
+        </div>
+
+        <!-- Final sonrası alt kontrol (Sadece Yeniden Yaşa düğmesi) -->
+        <div id="finaleControls" class="pointer-events-none absolute inset-x-0 bottom-8 z-20 flex flex-col items-center gap-3 px-6 opacity-0 transition-opacity duration-1500">
+            <div class="flex items-center gap-3 pt-1">
+                <button id="replayBtn" type="button"
+                    class="glass-pill pointer-events-auto rounded-full px-5 py-2.5 text-xs font-medium tracking-widest uppercase text-amber-50/90 focus:outline-none">
+                    Yeniden Yaşa
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* =====================================================================
+               1. DİLEK MESAJLARI VE KADEMELİ RASTGELE SIRALAMA
+               Önce 1. grup, sonra 2. grup, sonra 3. grup kendi içinde rastgele gelir.
+               ===================================================================== */
+            const WISH_TIERS = [
+                [
+                    "Sağlık",
+                    "Mutluluk",
+                    "Esenlik",
+                    "Başarı",
+                    "İyi şans"
+                ],
+                [
+                    "İstikrar",
+                    "Şevk",
+                    "İç huzuru",
+                    "İyi dostlar",
+                    "Bol müzik"
+                ],
+                [
+                    "Güzel seyahatler",
+                    "Hayırlı kiracılar",
+                    "Lezzetli kebaplar",
+                    "Unutulmaz anılar",
+                    "Bitmeyen öğrenme mutluluğu"
+                ]
+            ];
+
+            /** Fisher-Yates karıştırma algoritması */
+            function shuffleArray(list) {
+                const copy = list.slice();
+                for (let i = copy.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    const temp = copy[i];
+                    copy[i] = copy[j];
+                    copy[j] = temp;
+                }
+                return copy;
+            }
+
+            /** 15 dileği kademe sırasını bozmadan kendi içlerinde karıştırarak oluşturur */
+            function buildWishQueue() {
+                return [
+                    ...shuffleArray(WISH_TIERS[0]),
+                    ...shuffleArray(WISH_TIERS[1]),
+                    ...shuffleArray(WISH_TIERS[2])
+                ];
+            }
+
+            /* =====================================================================
+               2. SES MOTORU (TONE.JS - ZARİF YILDIZ ÇANLARI VE TAN AKORU)
+               ===================================================================== */
+            const SoundEngine = {
+                enabled: true,
+                initialized: false,
+                chimeSynth: null,
+                padSynth: null,
+                reverb: null,
+                // Pentatonik ve yumuşak gece notaları (3 kademeye göre hafifçe ısınır)
+                notes: [
+                    'D5', 'F#5', 'A5', 'B5', 'D6',
+                    'E5', 'G5', 'B5', 'D6', 'E6',
+                    'F#5', 'A5', 'C#6', 'E6', 'F#6'
+                ],
+
+                async ensureStarted() {
+                    if (!this.enabled || typeof Tone === 'undefined') return;
+                    try {
+                        if (Tone.context.state !== 'running') {
+                            await Tone.start();
+                        }
+                        if (!this.initialized) {
+                            this.reverb = new Tone.Reverb({
+                                decay: 4.5,
+                                wet: 0.55
+                            }).toDestination();
+
+                            this.chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                                oscillator: { type: 'sine' },
+                                envelope: {
+                                    attack: 0.015,
+                                    decay: 1.6,
+                                    sustain: 0.05,
+                                    release: 2.2
+                                }
+                            }).connect(this.reverb);
+                            this.chimeSynth.volume.value = -12;
+
+                            this.padSynth = new Tone.PolySynth(Tone.Synth, {
+                                oscillator: { type: 'triangle' },
+                                envelope: {
+                                    attack: 3.2,
+                                    decay: 2.0,
+                                    sustain: 0.45,
+                                    release: 5.5
+                                }
+                            }).connect(this.reverb);
+                            this.padSynth.volume.value = -18;
+
+                            this.initialized = true;
+                        }
+                    } catch (err) {
+                        // Ses başlatılamazsa sessizce devam et
+                    }
+                },
+
+                playStarCollect(index) {
+                    if (!this.enabled) return;
+                    this.ensureStarted().then(() => {
+                        if (!this.chimeSynth) return;
+                        try {
+                            const note = this.notes[index % this.notes.length];
+                            this.chimeSynth.triggerAttackRelease(note, '2n');
+                            // İkinci hafif armonik parıltı
+                            setTimeout(() => {
+                                if (this.enabled && this.chimeSynth) {
+                                    this.chimeSynth.triggerAttackRelease(note, '4n', undefined, 0.25);
+                                }
+                            }, 120);
+                        } catch (e) {}
+                    });
+                },
+
+                playWaterDrop() {
+                    if (!this.enabled) return;
+                    this.ensureStarted().then(() => {
+                        if (!this.chimeSynth) return;
+                        try {
+                            this.chimeSynth.triggerAttackRelease('A3', '8n', undefined, 0.15);
+                        } catch (e) {}
+                    });
+                },
+
+                playDawnChord() {
+                    if (!this.enabled) return;
+                    this.ensureStarted().then(() => {
+                        if (!this.padSynth) return;
+                        try {
+                            // Sıcak ve umut dolu Dmaj9 tan akoru
+                            this.padSynth.triggerAttackRelease(['D3', 'A3', 'F#4', 'C#5', 'E5'], 7.5);
+                        } catch (e) {}
+                    });
+                }
+            };
+
+            /* =====================================================================
+               3. KANVAS VE SAHNE DURUMU
+               ===================================================================== */
+            const shell = document.getElementById('app-shell');
+            const canvas = document.getElementById('sceneCanvas');
+            const ctx = canvas.getContext('2d');
+
+            // Göl yansıması için gökyüzünü ve dağları çizdiğimiz ekran dışı (offscreen) kanvas
+            const skyBuffer = document.createElement('canvas');
+            const skyCtx = skyBuffer.getContext('2d');
+
+            // DOM elemanları
+            const starCountText = document.getElementById('starCountText');
+            const counterBadge = document.getElementById('counterBadge');
+            const wishLayer = document.getElementById('wishLayer');
+            const introHint = document.getElementById('introHint');
+            const finaleControls = document.getElementById('finaleControls');
+            const replayBtn = document.getElementById('replayBtn');
+            const soundToggle = document.getElementById('soundToggle');
+            const iconSoundOn = document.getElementById('iconSoundOn');
+            const iconSoundOff = document.getElementById('iconSoundOff');
+
+            // Ekran boyutları (CSS pikseli cinsinden)
+            let width = 0;
+            let height = 0;
+            let dpr = 1;
+            let horizonY = 0; // Dağların bittiği ve gölün başladığı çizgi
+
+            // Uygulama durumu
+            const TOTAL_STARS = 15;
+            let wishQueue = [];
+            let collectedCount = 0;
+            let hasInteracted = false;
+
+            // Tan ağarması (Dawn) zamanlaması
+            let dawnTriggered = false;
+            let dawnDelayTimer = 0;
+            let dawnProgress = 0; // 0 (tam gece) -> 1 (aydınlık tan vakti)
+            let yearOpacity = 0;  // 0 -> 1 (2027 yazısının yavaşça görünmesi)
+            let finaleShown = false;
+
+            // Sahne varlıkları
+            let ambientStars = [];
+            let particles = [];
+            let waterRipples = [];
+            let mountainLayers = [];
+            let shootingStars = [];
+            let nextShootingStarTimer = 1.2;
+
+            let lastTime = 0;
+            let elapsedTime = 0;
+
+            /* =====================================================================
+               4. YARDIMCI RENK VE MATEMATİK FONKSİYONLARI
+               ===================================================================== */
+            function lerp(a, b, t) {
+                return a + (b - a) * t;
+            }
+
+            function clamp(val, min, max) {
+                return Math.max(min, Math.min(max, val));
+            }
+
+            function easeInOutSine(t) {
+                return -(Math.cos(Math.PI * t) - 1) / 2;
+            }
+
+            function lerpColor(c1, c2, t) {
+                const r = Math.round(lerp(c1[0], c2[0], t));
+                const g = Math.round(lerp(c1[1], c2[1], t));
+                const b = Math.round(lerp(c1[2], c2[2], t));
+                return `rgb(${r}, ${g}, ${b})`;
+            }
+
+            /** Çok duraklı renk geçişi (geceden tan vaktine) */
+            function samplePalette(stops, t) {
+                const clamped = clamp(t, 0, 1);
+                const scaled = clamped * (stops.length - 1);
+                const idx = Math.floor(scaled);
+                const nextIdx = Math.min(idx + 1, stops.length - 1);
+                const localT = scaled - idx;
+                return lerpColor(stops[idx], stops[nextIdx], localT);
+            }
+
+            /* =====================================================================
+               5. SAHNE OLUŞTURMA (DAĞLAR, YILDIZLAR, TOPLANABİLİR YILDIZLAR)
+               ===================================================================== */
+            function generateMountains() {
+                // Uzaklarda 3 katmanlı soluk dağ siluetleri (gece silueti daha net algılanır)
+                mountainLayers = [
+                    // En uzak, en soluk dağ sırası
+                    {
+                        points: generateRidge(24, 0.145, 0.045, 1.3),
+                        nightColor: [11, 18, 34],
+                        dawnColor: [44, 38, 66],
+                        ridgeGlow: 'rgba(130, 165, 220, 0.12)',
+                        alpha: 0.94
+                    },
+                    // Orta mesafe dağ sırası
+                    {
+                        points: generateRidge(20, 0.105, 0.028, 2.7),
+                        nightColor: [7, 12, 25],
+                        dawnColor: [30, 27, 50],
+                        ridgeGlow: 'rgba(110, 145, 200, 0.10)',
+                        alpha: 0.97
+                    },
+                    // Göl kıyısına daha yakın alçak tepeler
+                    {
+                        points: generateRidge(18, 0.058, 0.014, 4.1),
+                        nightColor: [3, 6, 15],
+                        dawnColor: [18, 18, 34],
+                        ridgeGlow: 'rgba(90, 125, 180, 0.07)',
+                        alpha: 1.0
+                    }
+                ];
+            }
+
+            function generateRidge(segments, maxPeak, minHeight, seed) {
+                const pts = [];
+                for (let i = 0; i <= segments; i++) {
+                    const x = i / segments;
+                    // Kenarlara doğru hafifçe yükselen, ortada vadi bırakan doğal siluet
+                    const valley = 0.65 + 0.35 * Math.abs(x - 0.52) * 1.4;
+                    const wave1 = Math.sin(x * Math.PI * 3.1 + seed) * 0.5 + 0.5;
+                    const wave2 = Math.sin(x * Math.PI * 7.3 + seed * 1.9) * 0.25 + 0.25;
+                    const wave3 = Math.cos(x * Math.PI * 13.0 + seed * 0.7) * 0.12;
+                    const h = minHeight + (wave1 * 0.6 + wave2 * 0.3 + wave3) * maxPeak * valley;
+                    pts.push({ x, h: Math.max(0.008, h) });
+                }
+                return pts;
+            }
+
+            function generateAmbientStars() {
+                ambientStars = [];
+                const count = 285;
+                for (let i = 0; i < count; i++) {
+                    const isBright = i < 24; // Gökyüzüne derinlik katan birkaç belirgin sabit yıldız
+                    ambientStars.push({
+                        nx: Math.random(),
+                        ny: Math.random() * 0.92, // Ufuk çizgisinin üstünde
+                        size: isBright ? (Math.random() * 1.1 + 1.35) : (Math.random() * 1.15 + 0.35),
+                        baseAlpha: isBright ? (Math.random() * 0.3 + 0.62) : (Math.random() * 0.55 + 0.16),
+                        twinkleSpeed: Math.random() * 1.8 + 0.5,
+                        twinklePhase: Math.random() * Math.PI * 2,
+                        isBright,
+                        tint: Math.random() > 0.72 ? '210, 228, 255' : (Math.random() > 0.45 ? '255, 245, 222' : '255, 255, 255')
+                    });
+                }
+            }
+
+            /** Yakalanabilir, zarif hızda süzülen bir kayan yıldız oluşturur */
+            function spawnShootingStar() {
+                const fromLeft = Math.random() > 0.5;
+                const startX = fromLeft
+                    ? width * (0.04 + Math.random() * 0.36)
+                    : width * (0.60 + Math.random() * 0.36);
+                const startY = horizonY * (0.09 + Math.random() * 0.34);
+
+                // Hem estetik hem de parmak/fare ile rahatça yakalanabilir süzülme hızı
+                const speedX = (fromLeft ? 1 : -1) * (width * (0.24 + Math.random() * 0.14));
+                const speedY = horizonY * (0.12 + Math.random() * 0.11);
+
+                const tints = ['255, 246, 218', '224, 240, 255', '255, 252, 242'];
+                shootingStars.push({
+                    x: startX,
+                    y: startY,
+                    vx: speedX,
+                    vy: speedY,
+                    tailDuration: 0.34 + Math.random() * 0.12,
+                    age: 0,
+                    maxAge: 2.3 + Math.random() * 0.7,
+                    caught: false,
+                    tint: tints[Math.floor(Math.random() * tints.length)]
+                });
+            }
+
+            /** Noktanın bir doğru parçasına olan en kısa mesafesi (kayan yıldız kuyruğu dahil yakalama için) */
+            function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+                const dx = x2 - x1;
+                const dy = y2 - y1;
+                const lenSq = dx * dx + dy * dy;
+                if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+                let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+                t = clamp(t, 0, 1);
+                return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+            }
+
+            /** Oyunu sıfırla ve yeni bir gece başlat */
+            function resetExperience() {
+                wishQueue = buildWishQueue();
+                collectedCount = 0;
+                hasInteracted = false;
+                dawnTriggered = false;
+                dawnDelayTimer = 0;
+                dawnProgress = 0;
+                yearOpacity = 0;
+                finaleShown = false;
+                particles = [];
+                waterRipples = [];
+                shootingStars = [];
+                nextShootingStarTimer = 1.25;
+
+                generateMountains();
+                generateAmbientStars();
+
+                starCountText.textContent = `0 / ${TOTAL_STARS}`;
+                counterBadge.style.opacity = '1';
+                introHint.style.opacity = '1';
+                wishLayer.innerHTML = '';
+
+                finaleControls.style.opacity = '0';
+                finaleControls.classList.add('pointer-events-none');
+            }
+
+            /* =====================================================================
+               6. EKRAN BOYUTLANDIRMA (RESPONSIVE + RETINA DPR)
+               ===================================================================== */
+            function resizeCanvas() {
+                const rect = shell.getBoundingClientRect();
+                width = Math.max(1, Math.floor(rect.width));
+                height = Math.max(1, Math.floor(rect.height));
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Ufuk çizgisi (gökyüzü %62, göl yansıması %38)
+                horizonY = Math.floor(height * 0.62);
+
+                // Ekran dışı gökyüzü tamponu (sadece ufka kadar olan alan)
+                skyBuffer.width = Math.floor(width * dpr);
+                skyBuffer.height = Math.floor(horizonY * dpr);
+                skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            /* =====================================================================
+               7. DİLEK MESAJI GÖSTERİMİ
+               ===================================================================== */
+            function showWishMessage(text) {
+                // Önceki mesaj varsa hızlıca yumuşak biçimde soldur
+                const existing = wishLayer.querySelectorAll('.wish-item');
+                existing.forEach(el => {
+                    el.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
+                    el.style.opacity = '0';
+                    el.style.transform = 'translateY(-14px)';
+                    setTimeout(() => el.remove(), 380);
+                });
+
+                const el = document.createElement('div');
+                el.className = 'wish-item wish-animate font-serif-poetic text-3xl sm:text-4xl font-light text-amber-50/95 leading-snug';
+                el.style.textShadow = '0 0 24px rgba(255, 240, 200, 0.55), 0 0 8px rgba(180, 210, 255, 0.35)';
+                el.textContent = text;
+                wishLayer.appendChild(el);
+
+                setTimeout(() => {
+                    if (el.parentNode) el.remove();
+                }, 3500);
+            }
+
+            /* =====================================================================
+               8. PARÇACIK VE SU HALKASI EFEKTLERİ
+               ===================================================================== */
+            function spawnStarBurst(x, y, tint) {
+                // Parıltılı yıldız tozu parçacıkları
+                for (let i = 0; i < 24; i++) {
+                    const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.35;
+                    const speed = 18 + Math.random() * 68;
+                    particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 6,
+                        size: 1 + Math.random() * 2.2,
+                        life: 1,
+                        decay: 0.55 + Math.random() * 0.55,
+                        tint
+                    });
+                }
+
+                // Gölde o yıldızın hizasında ince bir yansıma dalgası oluştur
+                const reflectedY = horizonY + (horizonY - y) * 0.52;
+                if (reflectedY > horizonY + 8 && reflectedY < height - 10) {
+                    waterRipples.push({
+                        x,
+                        y: reflectedY,
+                        radius: 4,
+                        maxRadius: 38 + Math.random() * 24,
+                        alpha: 0.42
+                    });
+                }
+            }
+
+            /* =====================================================================
+               9. FARE VE PARMAK ETKİLEŞİMİ (POINTER / TOUCH)
+               ===================================================================== */
+            function handleInteraction(clientX, clientY) {
+                const rect = canvas.getBoundingClientRect();
+                const x = clientX - rect.left;
+                const y = clientY - rect.top;
+
+                // İlk etkileşimde ipucunu gizle ve sesi hazırla
+                if (!hasInteracted) {
+                    hasInteracted = true;
+                    introHint.style.opacity = '0';
+                }
+                SoundEngine.ensureStarted();
+
+                // Eğer göl bölgesine dokunulduysa hafif bir su halkası çıkar
+                if (y > horizonY + 6) {
+                    waterRipples.push({
+                        x,
+                        y,
+                        radius: 3,
+                        maxRadius: 52,
+                        alpha: 0.38
+                    });
+                    SoundEngine.playWaterDrop();
+                    return;
+                }
+
+                // Gökyüzünde süzülen en yakın kayan yıldızı yakala (parmak dostu geniş tolerans)
+                const hitRadius = Math.max(46, Math.min(width * 0.14, 64));
+                let bestStar = null;
+                let bestDist = hitRadius;
+
+                for (let i = 0; i < shootingStars.length; i++) {
+                    const sh = shootingStars[i];
+                    if (sh.caught) continue;
+                    const tailX = sh.x - sh.vx * sh.tailDuration;
+                    const tailY = sh.y - sh.vy * sh.tailDuration;
+                    const dist = pointToSegmentDistance(x, y, sh.x, sh.y, tailX, tailY);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestStar = sh;
+                    }
+                }
+
+                if (bestStar) {
+                    collectShootingStar(bestStar);
+                }
+            }
+
+            function collectShootingStar(sh) {
+                sh.caught = true;
+                const sx = sh.x;
+                const sy = sh.y;
+
+                const wishText = wishQueue[collectedCount] || "Mutlu Yıllar";
+                SoundEngine.playStarCollect(collectedCount);
+
+                collectedCount++;
+                starCountText.textContent = `${collectedCount} / ${TOTAL_STARS}`;
+
+                spawnStarBurst(sx, sy, sh.tint);
+                showWishMessage(wishText);
+
+                // 15. kayan yıldız yakalandığında tan ağarmasını başlat
+                if (collectedCount >= TOTAL_STARS && !dawnTriggered) {
+                    dawnTriggered = true;
+                    dawnDelayTimer = 2.0; // Son dileğin okunması için kısa bir nefes
+                    counterBadge.style.opacity = '0.35';
+                }
+            }
+
+            // Tek bir birleşik pointerdown olayı (hem fare hem dokunmatik ekranda çift tetiklemeyi önler)
+            canvas.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                handleInteraction(e.clientX, e.clientY);
+            }, { passive: false });
+
+            // Ses düğmesi
+            soundToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                SoundEngine.enabled = !SoundEngine.enabled;
+                if (SoundEngine.enabled) {
+                    iconSoundOn.classList.remove('hidden');
+                    iconSoundOff.classList.add('hidden');
+                    SoundEngine.ensureStarted();
+                } else {
+                    iconSoundOn.classList.add('hidden');
+                    iconSoundOff.classList.remove('hidden');
+                }
+            });
+
+            // Yeniden başlat düğmesi
+            replayBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                resetExperience();
+            });
+
+            /* =====================================================================
+               10. ÇİZİM FONKSİYONLARI (GÖKYÜZÜ, YILDIZLAR, DAĞLAR, 2027, GÖL)
+               ===================================================================== */
+
+            /** Gökyüzü, yıldızlar, dağlar ve 2027 yazısını skyBuffer üzerine çizer */
+            function renderSkyScene(time) {
+                const sCtx = skyCtx;
+                const d = easeInOutSine(dawnProgress);
+
+                // 1. Gökyüzü Gradyanı (Karanlık gece, ufukta dağ siluetini seçtiren çok soluk gece parıltısı -> Tan vakti)
+                const zenithStops = [
+                    [2, 4, 11],
+                    [8, 12, 28],
+                    [20, 28, 58],
+                    [38, 56, 98]
+                ];
+                const midStops = [
+                    [7, 13, 27],
+                    [24, 22, 48],
+                    [86, 48, 76],
+                    [172, 92, 98]
+                ];
+                const horizonStops = [
+                    [18, 29, 52],
+                    [56, 32, 56],
+                    [204, 108, 86],
+                    [255, 208, 146]
+                ];
+
+                const skyGrad = sCtx.createLinearGradient(0, 0, 0, horizonY);
+                skyGrad.addColorStop(0, samplePalette(zenithStops, d));
+                skyGrad.addColorStop(0.58, samplePalette(midStops, d));
+                skyGrad.addColorStop(1, samplePalette(horizonStops, d));
+                sCtx.fillStyle = skyGrad;
+                sCtx.fillRect(0, 0, width, horizonY);
+
+                // 2. Tan Vakti Ufuk Işıması (Güneş doğmadan önceki yumuşak altın hare)
+                if (d > 0.02) {
+                    const glowRadius = Math.max(width * 0.95, horizonY * 0.9);
+                    const sunGlow = sCtx.createRadialGradient(
+                        width * 0.5, horizonY + 8, 4,
+                        width * 0.5, horizonY + 8, glowRadius
+                    );
+                    sunGlow.addColorStop(0, `rgba(255, 232, 178, ${d * 0.72})`);
+                    sunGlow.addColorStop(0.32, `rgba(248, 154, 108, ${d * 0.42})`);
+                    sunGlow.addColorStop(0.7, `rgba(148, 78, 114, ${d * 0.16})`);
+                    sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    sCtx.fillStyle = sunGlow;
+                    sCtx.fillRect(0, 0, width, horizonY);
+                }
+
+                // 3. Gökyüzünü Dolduran Sabit Yıldızlar (Tan ağardıkça yavaşça silinirler)
+                const starVisibility = clamp(1 - d * 1.15, 0.06, 1);
+                for (let i = 0; i < ambientStars.length; i++) {
+                    const st = ambientStars[i];
+                    const twinkle = 0.55 + 0.45 * Math.sin(time * st.twinkleSpeed + st.twinklePhase);
+                    const alpha = st.baseAlpha * twinkle * starVisibility;
+                    if (alpha <= 0.01) continue;
+
+                    const sx = st.nx * width;
+                    const sy = st.ny * horizonY;
+
+                    if (st.isBright) {
+                        const haloR = st.size * 4.5;
+                        const halo = sCtx.createRadialGradient(sx, sy, 0.2, sx, sy, haloR);
+                        halo.addColorStop(0, `rgba(${st.tint}, ${alpha * 0.45})`);
+                        halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                        sCtx.fillStyle = halo;
+                        sCtx.beginPath();
+                        sCtx.arc(sx, sy, haloR, 0, Math.PI * 2);
+                        sCtx.fill();
+
+                        const ray = st.size * 2.6;
+                        sCtx.strokeStyle = `rgba(${st.tint}, ${alpha * 0.45})`;
+                        sCtx.lineWidth = 0.7;
+                        sCtx.beginPath();
+                        sCtx.moveTo(sx - ray, sy);
+                        sCtx.lineTo(sx + ray, sy);
+                        sCtx.moveTo(sx, sy - ray);
+                        sCtx.lineTo(sx, sy + ray);
+                        sCtx.stroke();
+                    }
+
+                    sCtx.fillStyle = `rgba(${st.tint}, ${alpha})`;
+                    sCtx.beginPath();
+                    sCtx.arc(sx, sy, st.size, 0, Math.PI * 2);
+                    sCtx.fill();
+                }
+
+                // 4. Yakalanabilir Kayan Yıldızlar
+                for (let i = 0; i < shootingStars.length; i++) {
+                    const sh = shootingStars[i];
+                    if (sh.caught) continue;
+
+                    // Giriş ve çıkışta yumuşak belirme/sönme
+                    const fadeIn = clamp(sh.age / 0.22, 0, 1);
+                    const fadeOut = clamp((sh.maxAge - sh.age) / 0.35, 0, 1);
+                    const alpha = Math.min(fadeIn, fadeOut) * starVisibility;
+                    if (alpha <= 0.01) continue;
+
+                    const tailX = sh.x - sh.vx * sh.tailDuration;
+                    const tailY = sh.y - sh.vy * sh.tailDuration;
+
+                    sCtx.save();
+                    // Parlak ve zarif kuyruk
+                    const grad = sCtx.createLinearGradient(sh.x, sh.y, tailX, tailY);
+                    grad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * alpha})`);
+                    grad.addColorStop(0.25, `rgba(${sh.tint}, ${0.62 * alpha})`);
+                    grad.addColorStop(1, `rgba(${sh.tint}, 0)`);
+
+                    sCtx.strokeStyle = grad;
+                    sCtx.lineWidth = 2.4;
+                    sCtx.lineCap = 'round';
+                    sCtx.beginPath();
+                    sCtx.moveTo(sh.x, sh.y);
+                    sCtx.lineTo(tailX, tailY);
+                    sCtx.stroke();
+
+                    // Kayan yıldız başındaki yumuşak hale
+                    const headHalo = sCtx.createRadialGradient(sh.x, sh.y, 0.5, sh.x, sh.y, 16);
+                    headHalo.addColorStop(0, `rgba(255, 255, 255, ${0.95 * alpha})`);
+                    headHalo.addColorStop(0.35, `rgba(${sh.tint}, ${0.42 * alpha})`);
+                    headHalo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    sCtx.fillStyle = headHalo;
+                    sCtx.beginPath();
+                    sCtx.arc(sh.x, sh.y, 16, 0, Math.PI * 2);
+                    sCtx.fill();
+
+                    // İnce 4 köşeli parıltı
+                    sCtx.strokeStyle = `rgba(255, 255, 255, ${0.85 * alpha})`;
+                    sCtx.lineWidth = 1;
+                    sCtx.beginPath();
+                    sCtx.moveTo(sh.x - 8, sh.y);
+                    sCtx.lineTo(sh.x + 8, sh.y);
+                    sCtx.moveTo(sh.x, sh.y - 8);
+                    sCtx.lineTo(sh.x, sh.y + 8);
+                    sCtx.stroke();
+                    sCtx.restore();
+                }
+
+                // 5. Yıldız Tozu Parçacıkları
+                for (let i = 0; i < particles.length; i++) {
+                    const p = particles[i];
+                    sCtx.fillStyle = `rgba(${p.tint}, ${p.life * 0.9})`;
+                    sCtx.beginPath();
+                    sCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                    sCtx.fill();
+                }
+
+                // 6. "2027" Yazısı (Tan ağarırken dağların üzerinde yavaşça belirir ve göle de yansır!)
+                if (yearOpacity > 0.005) {
+                    const easedY = easeInOutSine(yearOpacity);
+                    const fontSize = Math.min(width * 0.27, 126);
+                    const textY = horizonY * 0.54 + (1 - easedY) * 14;
+
+                    sCtx.save();
+                    sCtx.font = `300 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+                    sCtx.textAlign = 'center';
+                    sCtx.textBaseline = 'middle';
+
+                    // Altın tan ışıması
+                    sCtx.shadowColor = `rgba(255, 215, 145, ${easedY * 0.75})`;
+                    sCtx.shadowBlur = 32;
+                    sCtx.fillStyle = `rgba(255, 248, 232, ${easedY * 0.96})`;
+                    sCtx.fillText('2027', width * 0.5, textY);
+
+                    // İkinci ince netlik katmanı
+                    sCtx.shadowBlur = 10;
+                    sCtx.fillStyle = `rgba(255, 255, 255, ${easedY * 0.65})`;
+                    sCtx.fillText('2027', width * 0.5, textY);
+                    sCtx.restore();
+                }
+
+                // 7. Uzaklardaki Soluk Dağ Siluetleri (ince sırt çizgisi kontrastıyla daha algılanır)
+                for (let m = 0; m < mountainLayers.length; m++) {
+                    const layer = mountainLayers[m];
+                    sCtx.beginPath();
+                    sCtx.moveTo(0, horizonY);
+                    for (let p = 0; p < layer.points.length; p++) {
+                        const pt = layer.points[p];
+                        const px = pt.x * width;
+                        const py = horizonY - pt.h * height;
+                        sCtx.lineTo(px, py);
+                    }
+                    sCtx.lineTo(width, horizonY);
+                    sCtx.closePath();
+
+                    sCtx.fillStyle = lerpColor(layer.nightColor, layer.dawnColor, d);
+                    sCtx.globalAlpha = layer.alpha;
+                    sCtx.fill();
+
+                    // Gece siluetini fazla aydınlatmadan belli eden çok ince sırt ışıltısı
+                    if (d < 0.6) {
+                        sCtx.beginPath();
+                        for (let p = 0; p < layer.points.length; p++) {
+                            const pt = layer.points[p];
+                            const px = pt.x * width;
+                            const py = horizonY - pt.h * height;
+                            if (p === 0) sCtx.moveTo(px, py);
+                            else sCtx.lineTo(px, py);
+                        }
+                        sCtx.strokeStyle = layer.ridgeGlow;
+                        sCtx.lineWidth = 1;
+                        sCtx.stroke();
+                    }
+                    sCtx.globalAlpha = 1;
+                }
+
+                // Ufukta çok ince atmosferik sis katmanı (dağları ve göl kıyısını zarifçe ayırır)
+                const mistGrad = sCtx.createLinearGradient(0, horizonY - 24, 0, horizonY);
+                mistGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+                mistGrad.addColorStop(1, d < 0.2
+                    ? 'rgba(18, 28, 48, 0.34)'
+                    : `rgba(255, 196, 146, ${d * 0.22})`
+                );
+                sCtx.fillStyle = mistGrad;
+                sCtx.fillRect(0, horizonY - 24, width, 24);
+            }
+
+            /** Ana kanvasa önce gökyüzünü, sonra göl yansımasını çizer */
+            function renderMainScene(time) {
+                const lakeHeight = height - horizonY;
+                const d = easeInOutSine(dawnProgress);
+
+                // Üst yarı: Gökyüzü + Dağlar tamponunu doğrudan kopyala
+                ctx.drawImage(
+                    skyBuffer,
+                    0, 0, skyBuffer.width, skyBuffer.height,
+                    0, 0, width, horizonY
+                );
+
+                // Alt yarı: GÖL YANSIMASI (Dalgalı yatay şeritler ile ayna yansıması)
+                ctx.save();
+                // Göl zemini (yansıma kenarları hafifçe kaydığında boşluk kalmaması için)
+                const lakeBaseGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+                lakeBaseGrad.addColorStop(0, lerpColor([5, 9, 19], [46, 32, 48], d));
+                lakeBaseGrad.addColorStop(1, lerpColor([1, 3, 8], [14, 14, 28], d));
+                ctx.fillStyle = lakeBaseGrad;
+                ctx.fillRect(0, horizonY, width, lakeHeight);
+
+                // Yatay şeritler halinde ters çevrilmiş gökyüzü yansıması
+                const stripH = 2;
+                const sourceScaleY = 0.88; // Göl perspektifi için hafif dikey sıkıştırma
+
+                for (let y = 0; y < lakeHeight; y += stripH) {
+                    const progress = y / lakeHeight; // 0 (kıyı) -> 1 (bize yakın su)
+                    const srcYCss = horizonY - (y * sourceScaleY) - stripH;
+                    if (srcYCss < 0) continue;
+
+                    // Doğal su dalgalanması (bize yaklaştıkça dalga genliği hafifçe artar)
+                    const wave1 = Math.sin(y * 0.14 - time * 1.9) * (0.8 + progress * 3.8);
+                    const wave2 = Math.sin(y * 0.055 + time * 1.15) * (0.5 + progress * 2.2);
+                    const offsetX = wave1 + wave2;
+
+                    const srcY = Math.max(0, Math.floor(srcYCss * dpr));
+                    const srcH = Math.max(1, Math.floor(stripH * dpr));
+
+                    ctx.drawImage(
+                        skyBuffer,
+                        0, srcY, skyBuffer.width, srcH,
+                        offsetX, horizonY + y, width, stripH + 0.6
+                    );
+                }
+
+                // Göl suyu derinlik ve hafif koyuluk filtresi (yansımanın daha net seçilmesi için dengelendi)
+                const waterTint = ctx.createLinearGradient(0, horizonY, 0, height);
+                waterTint.addColorStop(0, `rgba(4, 10, 24, ${lerp(0.20, 0.14, d)})`);
+                waterTint.addColorStop(0.45, `rgba(3, 8, 20, ${lerp(0.32, 0.24, d)})`);
+                waterTint.addColorStop(1, `rgba(1, 3, 10, ${lerp(0.56, 0.44, d)})`);
+                ctx.fillStyle = waterTint;
+                ctx.fillRect(0, horizonY, width, lakeHeight);
+
+                // Yıldızların ve tan ışığının göl yüzeyindeki yatay parıltı çizgileri
+                renderLakeShimmers(time, lakeHeight, d);
+
+                // Kıyı çizgisinde ince, zarif bir su sınırı parıltısı (gölün başlangıcını netleştirir)
+                const shoreGrad = ctx.createLinearGradient(0, horizonY - 2, 0, horizonY + 10);
+                shoreGrad.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+                shoreGrad.addColorStop(0.32, d < 0.25
+                    ? 'rgba(165, 195, 235, 0.14)'
+                    : `rgba(255, 225, 185, ${lerp(0.14, 0.28, d)})`
+                );
+                shoreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = shoreGrad;
+                ctx.fillRect(0, horizonY - 2, width, 12);
+
+                // Dokunulan veya yıldız toplanan yerlerdeki zarif su halkaları
+                for (let i = 0; i < waterRipples.length; i++) {
+                    const r = waterRipples[i];
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(215, 232, 255, ${r.alpha * 0.7})`;
+                    ctx.lineWidth = 1.1;
+                    ctx.beginPath();
+                    ctx.ellipse(r.x, r.y, r.radius, r.radius * 0.28, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            /** Göl yüzeyinde sabit yıldız, kayan yıldız ve su dalgası parıltıları çizer */
+            function renderLakeShimmers(time, lakeHeight, dawnFactor) {
+                // Belirgin sabit yıldızların su üzerindeki titreşimli yansıma ışıltısı
+                for (let i = 0; i < ambientStars.length; i++) {
+                    const st = ambientStars[i];
+                    if (!st.isBright) continue;
+
+                    const sx = st.nx * width;
+                    const sy = st.ny * horizonY;
+                    const distFromHorizon = horizonY - sy;
+                    const refY = horizonY + distFromHorizon * 0.85;
+                    if (refY > height - 6) continue;
+
+                    const pulse = 0.5 + 0.5 * Math.sin(time * st.twinkleSpeed + st.twinklePhase);
+                    const shimmerW = 6 + pulse * 7;
+                    const waveShift = Math.sin(time * 2.0 + i) * 2.4;
+
+                    ctx.strokeStyle = `rgba(${st.tint}, ${0.18 * pulse * (1 - dawnFactor * 0.7)})`;
+                    ctx.lineWidth = 1.1;
+                    ctx.beginPath();
+                    ctx.moveTo(sx - shimmerW + waveShift, refY);
+                    ctx.lineTo(sx + shimmerW + waveShift, refY);
+                    ctx.stroke();
+                }
+
+                // Göl yüzeyinde çok hafif, yatay gece suyu kırılmaları (göl hissini güçlendirir)
+                const rippleLines = 14;
+                for (let i = 0; i < rippleLines; i++) {
+                    const t = (i + 0.5) / rippleLines;
+                    const y = horizonY + 10 + t * (lakeHeight - 18);
+                    const drift = Math.sin(time * 0.9 + i * 2.1) * 18;
+                    const cx = width * (0.18 + ((i * 0.31) % 0.64)) + drift;
+                    const halfW = 14 + t * 24;
+                    const alpha = lerp(0.065, 0.04, dawnFactor) * (1 - t * 0.45);
+
+                    ctx.strokeStyle = `rgba(170, 200, 240, ${alpha})`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - halfW, y);
+                    ctx.lineTo(cx + halfW, y);
+                    ctx.stroke();
+                }
+
+                // Tan ağarırken göl ortasında uzanan altın ışık yolu
+                if (dawnFactor > 0.1) {
+                    const strips = 24;
+                    for (let i = 0; i < strips; i++) {
+                        const t = i / strips;
+                        const y = horizonY + 8 + t * (lakeHeight - 16);
+                        const w = (16 + t * width * 0.28) * (0.7 + 0.3 * Math.sin(time * 1.7 + i * 1.3));
+                        const xShift = Math.sin(time * 1.3 + i * 0.9) * (3 + t * 8);
+                        const alpha = dawnFactor * 0.22 * (1 - t * 0.65);
+
+                        ctx.strokeStyle = `rgba(255, 226, 168, ${alpha})`;
+                        ctx.lineWidth = 1.2 + t * 1.1;
+                        ctx.beginPath();
+                        ctx.moveTo(width * 0.5 - w + xShift, y);
+                        ctx.lineTo(width * 0.5 + w + xShift, y);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            /* =====================================================================
+               11. ANA ANİMASYON DÖNGÜSÜ
+               ===================================================================== */
+            function update(dt) {
+                elapsedTime += dt;
+
+                // Parçacık fiziği
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vx *= 0.96;
+                    p.vy *= 0.96;
+                    p.vy += 8 * dt; // Çok hafif yerçekimi
+                    p.life -= p.decay * dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+
+                // Su halkaları
+                for (let i = waterRipples.length - 1; i >= 0; i--) {
+                    const r = waterRipples[i];
+                    r.radius += 26 * dt;
+                    r.alpha -= 0.28 * dt;
+                    if (r.alpha <= 0 || r.radius >= r.maxRadius) {
+                        waterRipples.splice(i, 1);
+                    }
+                }
+
+                // 15 dilek tamamlanana kadar rastgele aralıklarla kayan yıldız üret
+                if (!dawnTriggered) {
+                    nextShootingStarTimer -= dt;
+                    if (nextShootingStarTimer <= 0 && shootingStars.length < 2) {
+                        spawnShootingStar();
+                        // Bir sonraki kayan yıldız için rastgele bekleme süresi (1.5 - 3.6 sn)
+                        nextShootingStarTimer = 1.5 + Math.random() * 2.1;
+                    }
+                }
+
+                // Kayan yıldızları hareket ettir
+                for (let i = shootingStars.length - 1; i >= 0; i--) {
+                    const sh = shootingStars[i];
+                    sh.x += sh.vx * dt;
+                    sh.y += sh.vy * dt;
+                    sh.age += dt;
+                    if (
+                        sh.caught ||
+                        sh.age >= sh.maxAge ||
+                        sh.x < -120 || sh.x > width + 120 ||
+                        sh.y > horizonY + 20
+                    ) {
+                        shootingStars.splice(i, 1);
+                    }
+                }
+
+                // 15 yıldız tamamlandığında Tan Ağarması ve 2027 görünümü
+                if (dawnTriggered) {
+                    if (dawnDelayTimer > 0) {
+                        dawnDelayTimer -= dt;
+                        if (dawnDelayTimer <= 0) {
+                            SoundEngine.playDawnChord();
+                        }
+                    } else {
+                        // ~8.5 saniyede yavaş ve şiirsel tan ağarması
+                        if (dawnProgress < 1) {
+                            dawnProgress = Math.min(1, dawnProgress + dt * 0.115);
+                        }
+                        // Tan %32'ye ulaştığında 2027 yavaşça belirmeye başlasın
+                        if (dawnProgress > 0.32 && yearOpacity < 1) {
+                            yearOpacity = Math.min(1, yearOpacity + dt * 0.19);
+                        }
+                        // 2027 iyice belirginleşince alt mesaj ve Yeniden Yaşa düğmesi gelsin
+                        if (yearOpacity > 0.85 && !finaleShown) {
+                            finaleShown = true;
+                            finaleControls.style.opacity = '1';
+                            finaleControls.classList.remove('pointer-events-none');
+                        }
+                    }
+                }
+            }
+
+            function animate(timestamp) {
+                if (!lastTime) lastTime = timestamp;
+                const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+                lastTime = timestamp;
+
+                update(dt);
+                renderSkyScene(elapsedTime);
+                renderMainScene(elapsedTime);
+
+                requestAnimationFrame(animate);
+            }
+
+            /* =====================================================================
+               12. BAŞLATMA
+               ===================================================================== */
+            window.addEventListener('resize', () => {
+                resizeCanvas();
+            });
+
+            window.onload = function () {
+                resizeCanvas();
+                resetExperience();
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
